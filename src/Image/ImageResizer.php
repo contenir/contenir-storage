@@ -49,6 +49,7 @@ use const PATHINFO_EXTENSION;
  *
  * @mago-expect lint:cyclomatic-complexity Holds both the imagick and CLI backends; splitting them is a follow-up.
  * @mago-expect lint:kan-defect Holds both the imagick and CLI backends; splitting them is a follow-up.
+ * @mago-expect lint:too-many-methods Holds both the imagick and CLI backends; splitting them is a follow-up.
  */
 final class ImageResizer implements ImageResizerInterface
 {
@@ -66,7 +67,12 @@ final class ImageResizer implements ImageResizerInterface
         '/usr/bin/convert',
     ];
 
-    private readonly ?string $binaryPath;
+    private ?string $binaryPath = null;
+
+    private bool $binaryResolved;
+
+    /** @var list<non-empty-string> */
+    private readonly array $binaryCandidates;
 
     /** @var bool|null Explicit backend override for callers/tests; null defers to per-call format support. */
     private readonly ?bool $forcedUseExtension;
@@ -75,9 +81,9 @@ final class ImageResizer implements ImageResizerInterface
      * @param string|null $binaryPath   Absolute path to magick/convert, used as
      *                                  the fallback when the imagick extension
      *                                  can't handle a given format. When null,
-     *                                  opportunistically discovered from PATH
-     *                                  at construction time (never throws).
-     *                                  An empty string disables the CLI.
+     *                                  discovered from PATH the first time it
+     *                                  is needed, never at construction (never
+     *                                  throws). An empty string disables the CLI.
      * @param bool|null   $useExtension Force the native-extension path (true) or
      *                                  the CLI-binary path (false) for every
      *                                  call. When null (the default), decided
@@ -93,11 +99,11 @@ final class ImageResizer implements ImageResizerInterface
         ?array $binaryCandidates = null,
     ) {
         $this->forcedUseExtension = $useExtension;
-        $this->binaryPath         = match ($binaryPath) {
-            null    => self::tryDiscoverBinary($binaryCandidates ?? self::DEFAULT_BINARY_CANDIDATES),
-            ''      => null,
-            default => $binaryPath,
-        };
+        $this->binaryCandidates   = $binaryCandidates ?? self::DEFAULT_BINARY_CANDIDATES;
+        $this->binaryResolved     = null !== $binaryPath;
+        if ('' !== $binaryPath) {
+            $this->binaryPath = $binaryPath;
+        }
     }
 
     private static function extensionSupportsFormat(string $format): bool
@@ -138,10 +144,15 @@ final class ImageResizer implements ImageResizerInterface
 
     /**
      * The ImageMagick CLI used when the extension cannot handle a format:
-     * the configured path, the one discovered at construction, or null.
+     * the configured path, the one discovered on first use, or null.
      */
     public function binaryPath(): ?string
     {
+        if (! $this->binaryResolved) {
+            $this->binaryPath     = self::tryDiscoverBinary($this->binaryCandidates);
+            $this->binaryResolved = true;
+        }
+
         return $this->binaryPath;
     }
 
@@ -195,7 +206,8 @@ final class ImageResizer implements ImageResizerInterface
             return;
         }
 
-        if (null === $this->binaryPath) {
+        $binaryPath = $this->binaryPath();
+        if (null === $binaryPath) {
             throw new WriteException(sprintf(
                 'No ImageMagick backend available for "%s" output: the imagick extension doesn\'t support it '
                     . 'and no magick/convert CLI binary was found.',
@@ -203,7 +215,7 @@ final class ImageResizer implements ImageResizerInterface
             ));
         }
 
-        $this->resizeWithBinary($this->binaryPath, $sourcePath, $destPath, $width, $height, $fit, $qualityValue);
+        $this->resizeWithBinary($binaryPath, $sourcePath, $destPath, $width, $height, $fit, $qualityValue);
     }
 
     /**

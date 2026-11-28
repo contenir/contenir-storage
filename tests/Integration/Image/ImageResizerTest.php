@@ -140,6 +140,35 @@ final class ImageResizerTest extends TestCase
     }
 
     #[Test]
+    public function aCliResizeDiscoversTheBinaryWhenItFirstNeedsIt(): void
+    {
+        $this->logWhichOnThePath($this->path('bin/magick'));
+        chmod(
+            $this->writeFile(
+                'bin/magick',
+                "#!/bin/sh\n: > {$this->path('bin/called')}\nfor last; do :; done\n: > \"\$last\"\n",
+            ),
+            permissions: 0o755,
+        );
+        $resizer = new ImageResizer(useExtension: false);
+
+        $resizer->resize($this->writePng('source.png', 8, 8), $this->path('out.png'), 4, 4);
+
+        static::assertFileExists($this->path('bin/called'));
+    }
+
+    #[Test]
+    public function aGivenBinaryPathIsNeverLookedUp(): void
+    {
+        $this->logWhichOnThePath($this->path('bin/magick'));
+
+        (new ImageResizer(binaryPath: ''))->binaryPath();
+        (new ImageResizer(binaryPath: '/opt/magick'))->binaryPath();
+
+        static::assertFileDoesNotExist($this->path('bin/which.log'));
+    }
+
+    #[Test]
     public function anEmptyBinaryPathDisablesTheCli(): void
     {
         static::assertNull((new ImageResizer(binaryPath: ''))->binaryPath());
@@ -155,6 +184,16 @@ final class ImageResizerTest extends TestCase
         (new ImageResizer())->resize($source, $dest, 20, 0, VariantFit::Contain);
 
         static::assertSame([20, 10], $this->dimensions($dest));
+    }
+
+    #[Test]
+    public function constructingTheResizerStartsNoProcess(): void
+    {
+        $this->logWhichOnThePath($this->path('bin/magick'));
+
+        new ImageResizer();
+
+        static::assertFileDoesNotExist($this->path('bin/which.log'));
     }
 
     #[Test]
@@ -310,6 +349,19 @@ final class ImageResizerTest extends TestCase
         $this->makeResizer($useExtension)->resize($source, $explicit, 20, 20, VariantFit::Fill, quality: 85);
 
         static::assertFileEquals($explicit, $default);
+    }
+
+    #[Test]
+    public function discoversTheBinaryOnceWhenFirstAskedForIt(): void
+    {
+        $this->logWhichOnThePath($this->path('bin/magick'));
+        $resizer = new ImageResizer();
+
+        $first  = $resizer->binaryPath();
+        $second = $resizer->binaryPath();
+
+        static::assertSame([$this->path('bin/magick'), $this->path('bin/magick')], [$first, $second]);
+        static::assertSame(['magick'], file($this->path('bin/which.log'), FILE_IGNORE_NEW_LINES));
     }
 
     #[Test]
@@ -640,6 +692,18 @@ final class ImageResizerTest extends TestCase
         $this->makeResizer($useExtension)->resize($source, $dest, 0, 0, VariantFit::Contain);
     }
 
+    #[Test]
+    public function remembersThatDiscoveryFoundNothing(): void
+    {
+        $this->logWhichOnThePath(null);
+        $resizer = new ImageResizer(binaryCandidates: []);
+
+        $resizer->binaryPath();
+        $resizer->binaryPath();
+
+        static::assertSame(['magick', 'convert'], file($this->path('bin/which.log'), FILE_IGNORE_NEW_LINES));
+    }
+
     /**
      * Given an animation the CLI would otherwise write one numbered file per
      * frame and never the destination, so the resize must read one frame.
@@ -747,6 +811,21 @@ final class ImageResizerTest extends TestCase
         $which = exec('command -v which');
         mkdir($this->path('bin'));
         symlink((string) $which, $this->path('bin/which'));
+        putenv("PATH={$this->path('bin')}");
+    }
+
+    /**
+     * Put a `which` on the PATH that logs each name it is asked for, and
+     * answers $magick for magick, and nothing for anything else.
+     */
+    private function logWhichOnThePath(?string $magick): void
+    {
+        $log    = $this->path('bin/which.log');
+        $answer = null === $magick ? '' : "[ \"\$1\" = magick ] && echo {$magick}\n";
+        chmod(
+            $this->writeFile('bin/which', "#!/bin/sh\necho \"\$1\" >> {$log}\n{$answer}exit 0\n"),
+            permissions: 0o755,
+        );
         putenv("PATH={$this->path('bin')}");
     }
 
