@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.4.1] - 2026-11-28
+
+### Changed
+
+- `ImageResizer` looks for the `magick`/`convert` binary the first time a
+  CLI resize or `binaryPath()` needs it, not in its constructor, so building
+  a resizer starts no process. A given `$binaryPath` is never looked up, and
+  a discovery that finds nothing is not repeated.
+
 ## [2.4.0] - 2026-10-23
 
 ### Added
