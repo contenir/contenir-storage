@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- `ImageResizer` with `VariantFit::Contain` no longer enlarges a source that
+  already fits the box, in both the imagick and CLI backends, for `WxH`,
+  `Wx` and `xH`: it keeps its size and is still re-encoded. Larger sources
+  resize as before. `PathResolver` resizes uploads with `Contain`, so a
+  small upload is now stored at its own size instead of being scaled up.
+  `Cover` and `Fill` are unchanged.
+
 ## [2.4.1] - 2026-11-28
 
 ### Changed

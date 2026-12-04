@@ -44,7 +44,8 @@ use const PATHINFO_EXTENSION;
  *
  * Resize semantics map to VariantFit:
  *  - Cover   → resize to cover, then crop centered to exact dimensions
- *  - Contain → fit inside the box, preserve aspect
+ *  - Contain → fit inside the box, preserve aspect; never enlarges, so a
+ *              source already inside the box keeps its size
  *  - Fill    → stretch to exact dimensions, ignore aspect
  *
  * @mago-expect lint:cyclomatic-complexity Holds both the imagick and CLI backends; splitting them is a follow-up.
@@ -249,7 +250,7 @@ final class ImageResizer implements ImageResizerInterface
                 escapeshellarg("{$geom}^"),
                 escapeshellarg($geom),
             ),
-            VariantFit::Contain => sprintf('-resize %s', escapeshellarg($geom)),
+            VariantFit::Contain => sprintf('-resize %s', escapeshellarg("{$geom}>")),
             VariantFit::Fill    => sprintf('-resize %s', escapeshellarg("{$geom}!")),
         };
     }
@@ -259,10 +260,24 @@ final class ImageResizer implements ImageResizerInterface
      * "Wx"/"xH"), let Imagick derive the other from the source's aspect ratio:
      * bestfit has to be off for that, as it rejects 0 — and deriving the side
      * ourselves under bestfit re-derives the given side from the rounded one,
-     * which can land a pixel short of it.
+     * which can land a pixel short of it. A source already within every side
+     * the box sets is left at its size.
      */
     private function resizeContain(Imagick $image, int $width, int $height): void
     {
+        if (
+            (
+                $width <= 0
+                || $image->getImageWidth() <= $width
+            )
+            && (
+                $height <= 0
+                || $image->getImageHeight() <= $height
+            )
+        ) {
+            return;
+        }
+
         $image->resizeImage($width, $height, Imagick::FILTER_LANCZOS, blur: 1, bestfit: $width > 0 && $height > 0);
     }
 
