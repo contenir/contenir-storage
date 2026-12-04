@@ -148,3 +148,11 @@ composer remove contenir/storage && composer require contenir/contenir-storage:^
 ```
 
 No code changes are needed: namespaces and classes are unchanged.
+
+## `Contain` no longer enlarges (2.5)
+
+`ImageResizer` with `VariantFit::Contain` leaves a source that already fits
+the box at its size; it is still re-encoded. Larger sources resize as before.
+`PathResolver` resizes uploads with `Contain`, so a small upload is now
+stored at its own size instead of being scaled up. `Cover` and `Fill` can
+still enlarge. Callers that relied on `Contain` to upscale must use `Fill`.

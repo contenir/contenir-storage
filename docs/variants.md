@@ -16,7 +16,9 @@ $variant->targetFormats();       // ['avif', 'webp', null]; null = the source ex
 ```
 
 `Cover` and `Fill` need both dimensions. `Contain` accepts one of them as 0
-and keeps the source aspect ratio.
+and keeps the source aspect ratio. `Contain` never enlarges: a source that
+already fits the box keeps its size (it is still re-encoded), while a larger
+one is scaled down as before. `Cover` and `Fill` can still enlarge.
 
 ## VariantRegistry
 

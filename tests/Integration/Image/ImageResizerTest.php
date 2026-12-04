@@ -80,10 +80,31 @@ final class ImageResizerTest extends TestCase
                 VariantFit::Cover,
                 ['-resize', '40x20^', '-gravity', 'center', '-extent', '40x20'],
             ],
-            'contain'             => [40, 20, VariantFit::Contain, ['-resize', '40x20']],
-            'contain width only'  => [40, 0, VariantFit::Contain, ['-resize', '40x']],
-            'contain height only' => [0, 20, VariantFit::Contain, ['-resize', 'x20']],
+            'contain'             => [40, 20, VariantFit::Contain, ['-resize', '40x20>']],
+            'contain width only'  => [40, 0, VariantFit::Contain, ['-resize', '40x>']],
+            'contain height only' => [0, 20, VariantFit::Contain, ['-resize', 'x20>']],
             'fill'                => [40, 20, VariantFit::Fill, ['-resize', '40x20!']],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: array{int, int}, 1: array{int, int}, 2: array{int, int}}>
+     */
+    public static function containNoEnlargeProvider(): array
+    {
+        return [
+            'smaller than the box'      => [[40, 60], [100, 100], [40, 60]],
+            'smaller, width only'       => [[40, 60], [100, 0], [40, 60]],
+            'smaller, height only'      => [[40, 60], [0, 100], [40, 60]],
+            'exactly the box'           => [[40, 60], [40, 60], [40, 60]],
+            'exactly the width'         => [[40, 60], [40, 0], [40, 60]],
+            'exactly the height'        => [[40, 60], [0, 60], [40, 60]],
+            'mixed, wider than box'     => [[40, 60], [20, 100], [20, 30]],
+            'mixed, taller than box'    => [[40, 60], [100, 30], [20, 30]],
+            'larger, width only'        => [[40, 60], [20, 0], [20, 30]],
+            'larger, height only'       => [[40, 60], [0, 30], [20, 30]],
+            'one pixel over the width'  => [[41, 60], [40, 0], [40, 59]],
+            'one pixel over the height' => [[40, 61], [0, 60], [39, 60]],
         ];
     }
 
@@ -216,6 +237,36 @@ final class ImageResizerTest extends TestCase
         $this->makeResizer($useExtension)->resize($source, $dest, 40, 40, VariantFit::Contain);
 
         static::assertSame([40, 30], $this->dimensions($dest));
+    }
+
+    /**
+     * @param array{int, int} $source
+     * @param array{int, int} $request
+     * @param array{int, int} $expected
+     */
+    #[Test]
+    #[DataProvider('containNoEnlargeProvider')]
+    public function containNeverEnlargesASourceThatFitsTheBoxWithTheCli(
+        array $source,
+        array $request,
+        array $expected,
+    ): void {
+        $this->assertContainResult(false, $source, $request, $expected);
+    }
+
+    /**
+     * @param array{int, int} $source
+     * @param array{int, int} $request
+     * @param array{int, int} $expected
+     */
+    #[Test]
+    #[DataProvider('containNoEnlargeProvider')]
+    public function containNeverEnlargesASourceThatFitsTheBoxWithTheExtension(
+        array $source,
+        array $request,
+        array $expected,
+    ): void {
+        $this->assertContainResult(true, $source, $request, $expected);
     }
 
     #[Test]
@@ -789,6 +840,22 @@ final class ImageResizerTest extends TestCase
         putenv(false === $this->originalPath ? 'PATH' : "PATH={$this->originalPath}");
         $this->tearDownTemporaryDirectory();
         parent::tearDown();
+    }
+
+    /**
+     * @param array{int, int} $source
+     * @param array{int, int} $request
+     * @param array{int, int} $expected
+     */
+    private function assertContainResult(bool $useExtension, array $source, array $request, array $expected): void
+    {
+        $this->skipUnlessBackendAvailable($useExtension);
+        $sourcePath = $this->writePng('source.png', $source[0], $source[1]);
+        $dest       = $this->path('out.png');
+
+        $this->makeResizer($useExtension)->resize($sourcePath, $dest, $request[0], $request[1], VariantFit::Contain);
+
+        static::assertSame($expected, $this->dimensions($dest));
     }
 
     /**
